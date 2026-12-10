@@ -7,13 +7,12 @@
 Purpose:
 1. Create a stored procedure to load data into Bronze tables.
 2. Truncate existing records before loading fresh data.
-3. Import CSV files from CRM and ERP source systems.
+3. Import six CSV files from CRM and ERP source systems.
 4. Display the number of rows loaded into each table.
 5. Calculate individual table loading durations.
-6. Calculate the total execution duration.
-7. Handle errors using TRY/CATCH-style exception handling.
-8. Verify the existence of the stored procedure.
-9. Validate the number of records loaded into each table.
+6. Calculate total execution duration.
+7. Handle errors using PL/pgSQL exception handling.
+8. Identify the table responsible for a loading failure.
 
 TECHNOLOGIES USED:
 - PostgreSQL
@@ -23,8 +22,8 @@ TECHNOLOGIES USED:
 - Exception handling
 
 IMPORTANT:
-This procedure uses TRUNCATE before COPY.
-Running it again replaces the existing Bronze data.
+TRUNCATE removes existing records before loading.
+Running this procedure again replaces the existing Bronze data.
 
 ================================================================
 */
@@ -36,12 +35,8 @@ Running it again replaces the existing Bronze data.
 ================================================================
 
 Purpose:
-Create or replace the stored procedure responsible for
-loading all six CRM and ERP CSV files into Bronze tables.
-
-CREATE OR REPLACE:
-Creates the procedure if it does not exist, or updates
-the existing procedure if it already exists.
+Create or replace the procedure responsible for loading
+all six CRM and ERP CSV files into Bronze tables.
 
 ================================================================
 */
@@ -58,12 +53,20 @@ AS $$
                     1.1 DECLARE VARIABLES
 ================================================================
 
-Purpose:
-Declare variables required for:
-- Tracking the number of rows loaded.
-- Recording the overall execution start time.
-- Recording individual table loading start times.
-- Storing error messages and diagnostic information.
+rows_loaded:
+Stores the number of rows imported by the last COPY command.
+
+start_time:
+Stores the overall procedure start time.
+
+table_start_time:
+Stores the starting time for each individual table load.
+
+current_table:
+Identifies the table currently being loaded.
+
+Error variables:
+Store error message and diagnostic information.
 
 ================================================================
 */
@@ -75,6 +78,8 @@ DECLARE
     start_time TIMESTAMPTZ := clock_timestamp();
 
     table_start_time TIMESTAMPTZ;
+
+    current_table TEXT := 'Not started';
 
     error_message TEXT;
     error_detail TEXT;
@@ -91,14 +96,14 @@ BEGIN
 
     /*
     ============================================================
-                    TRY BLOCK - DATA LOADING
+                    DATA LOADING BLOCK
     ============================================================
 
-    Purpose:
-    Execute all six data-loading operations.
+    All six loading operations are executed sequentially.
 
     If any operation fails, control moves to the EXCEPTION
-    block, where the error is captured and handled.
+    block and the loading changes within this inner block
+    are rolled back.
 
     ============================================================
     */
@@ -115,24 +120,14 @@ BEGIN
         ========================================================
                 1.2.1 CRM CUSTOMER INFORMATION
         ========================================================
-
-        Purpose:
-        Load customer information from the CRM source CSV.
-
-        Steps:
-        1. Record the starting time.
-        2. Truncate existing customer records.
-        3. Import fresh records using COPY.
-        4. Capture the number of imported rows.
-        5. Display row count and execution duration.
-
-        ========================================================
         */
+
+        current_table := 'crm_cust_info';
 
         table_start_time := clock_timestamp();
 
         RAISE NOTICE '';
-        RAISE NOTICE '>> Loading CRM Customer Information...';
+        RAISE NOTICE '>> [1/6] Loading CRM Customer Information...';
 
         TRUNCATE TABLE bronze.crm_cust_info;
 
@@ -152,17 +147,14 @@ BEGIN
         ========================================================
                 1.2.2 CRM PRODUCT INFORMATION
         ========================================================
-
-        Purpose:
-        Load product information from the CRM source CSV.
-
-        ========================================================
         */
+
+        current_table := 'crm_prd_info';
 
         table_start_time := clock_timestamp();
 
         RAISE NOTICE '';
-        RAISE NOTICE '>> Loading CRM Product Information...';
+        RAISE NOTICE '>> [2/6] Loading CRM Product Information...';
 
         TRUNCATE TABLE bronze.crm_prd_info;
 
@@ -182,17 +174,14 @@ BEGIN
         ========================================================
                   1.2.3 CRM SALES DETAILS
         ========================================================
-
-        Purpose:
-        Load sales transaction details from the CRM source CSV.
-
-        ========================================================
         */
+
+        current_table := 'crm_sales_details';
 
         table_start_time := clock_timestamp();
 
         RAISE NOTICE '';
-        RAISE NOTICE '>> Loading CRM Sales Details...';
+        RAISE NOTICE '>> [3/6] Loading CRM Sales Details...';
 
         TRUNCATE TABLE bronze.crm_sales_details;
 
@@ -212,17 +201,14 @@ BEGIN
         ========================================================
                   1.2.4 ERP CUSTOMER INFORMATION
         ========================================================
-
-        Purpose:
-        Load customer information from the ERP source CSV.
-
-        ========================================================
         */
+
+        current_table := 'erp_cust';
 
         table_start_time := clock_timestamp();
 
         RAISE NOTICE '';
-        RAISE NOTICE '>> Loading ERP Customer Information...';
+        RAISE NOTICE '>> [4/6] Loading ERP Customer Information...';
 
         TRUNCATE TABLE bronze.erp_cust;
 
@@ -242,17 +228,14 @@ BEGIN
         ========================================================
                   1.2.5 ERP LOCATION INFORMATION
         ========================================================
-
-        Purpose:
-        Load customer location information from the ERP CSV.
-
-        ========================================================
         */
+
+        current_table := 'erp_loc';
 
         table_start_time := clock_timestamp();
 
         RAISE NOTICE '';
-        RAISE NOTICE '>> Loading ERP Location Information...';
+        RAISE NOTICE '>> [5/6] Loading ERP Location Information...';
 
         TRUNCATE TABLE bronze.erp_loc;
 
@@ -272,18 +255,14 @@ BEGIN
         ========================================================
                   1.2.6 ERP CATEGORY INFORMATION
         ========================================================
-
-        Purpose:
-        Load product category and maintenance information
-        from the ERP source CSV.
-
-        ========================================================
         */
+
+        current_table := 'erp_cat';
 
         table_start_time := clock_timestamp();
 
         RAISE NOTICE '';
-        RAISE NOTICE '>> Loading ERP Category Information...';
+        RAISE NOTICE '>> [6/6] Loading ERP Category Information...';
 
         TRUNCATE TABLE bronze.erp_cat;
 
@@ -304,15 +283,8 @@ BEGIN
                     1.3 TOTAL EXECUTION TIME
         ========================================================
 
-        Purpose:
-        Calculate and display the total duration taken by
-        the Bronze data-loading process.
-
-        clock_timestamp():
-        Returns the actual current timestamp.
-
         EXTRACT(EPOCH FROM ...):
-        Converts the elapsed time into numeric seconds.
+        Converts elapsed time into numeric seconds.
 
         ========================================================
         */
@@ -328,20 +300,17 @@ BEGIN
 
     /*
     ============================================================
-                    1.4 EXCEPTION BLOCK - ERROR HANDLING
+                    1.4 EXCEPTION BLOCK
     ============================================================
-
-    Purpose:
-    Handle errors that occur during the data-loading process.
 
     WHEN OTHERS:
     Catches most runtime errors.
 
     GET STACKED DIAGNOSTICS:
-    Retrieves detailed information about the error.
+    Retrieves information about the original error.
 
     RAISE:
-    Re-throws the original error after displaying its details.
+    Re-throws the original error so PostgreSQL reports failure.
 
     ============================================================
     */
@@ -357,10 +326,12 @@ BEGIN
 
 
             RAISE NOTICE '';
-
             RAISE NOTICE '================================================';
             RAISE NOTICE '          BRONZE DATA LOADING FAILED              ';
             RAISE NOTICE '================================================';
+
+            RAISE NOTICE 'Failed Table: %',
+                current_table;
 
             RAISE NOTICE 'Error Message: %',
                 error_message;
@@ -392,22 +363,17 @@ $$;
 ================================================================
 
 Purpose:
-Check whether the load_bronze procedure exists in the
-Bronze schema after its creation.
+Verify that the load_bronze procedure exists in the
+Bronze schema.
 
 pg_proc:
-PostgreSQL system catalog storing function and procedure
-information.
+Stores PostgreSQL function and procedure information.
 
 pg_namespace:
-PostgreSQL system catalog storing schema information.
+Stores PostgreSQL schema information.
 
 prokind = 'p':
 Identifies PostgreSQL procedures.
-
-IMPORTANT:
-This query verifies the procedure's existence.
-It does not execute the procedure or verify CSV loading.
 
 ================================================================
 */
@@ -434,86 +400,23 @@ WHERE n.nspname = 'bronze'
 ================================================================
 
 Purpose:
-Call the stored procedure to execute all six data-loading
-operations.
+Execute all six data-loading operations.
 
 CALL:
 Executes an existing PostgreSQL stored procedure.
 
-The procedure will:
-1. Truncate existing records.
-2. Import fresh CSV records.
-3. Display individual table row counts.
-4. Display individual loading durations.
-5. Display total execution duration.
-6. Handle and report runtime errors.
+Check the Messages tab in pgAdmin for:
+- Loading sequence.
+- Rows loaded into each table.
+- Individual loading durations.
+- Total execution duration.
+- Error details, if any.
 
 ================================================================
 */
 
 
 CALL bronze.load_bronze();
-
-
-/*
-================================================================
-                  4. DATA VALIDATION
-================================================================
-
-Purpose:
-Verify the total number of records loaded into each Bronze
-table after successful procedure execution.
-
-COUNT(*):
-Returns the total number of rows in a table.
-
-UNION ALL:
-Combines the results of multiple SELECT statements
-without removing duplicate rows.
-
-================================================================
-*/
-
-
-SELECT
-    'crm_cust_info' AS table_name,
-    COUNT(*) AS total_rows
-FROM bronze.crm_cust_info
-
-UNION ALL
-
-SELECT
-    'crm_prd_info',
-    COUNT(*)
-FROM bronze.crm_prd_info
-
-UNION ALL
-
-SELECT
-    'crm_sales_details',
-    COUNT(*)
-FROM bronze.crm_sales_details
-
-UNION ALL
-
-SELECT
-    'erp_cust',
-    COUNT(*)
-FROM bronze.erp_cust
-
-UNION ALL
-
-SELECT
-    'erp_loc',
-    COUNT(*)
-FROM bronze.erp_loc
-
-UNION ALL
-
-SELECT
-    'erp_cat',
-    COUNT(*)
-FROM bronze.erp_cat;
 
 
 /*
