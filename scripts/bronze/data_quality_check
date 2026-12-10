@@ -1,0 +1,243 @@
+
+/*
+================================================================
+                BRONZE LAYER - DATA VALIDATION
+================================================================
+
+Purpose:
+1. Verify the number of records loaded into each Bronze table.
+2. Identify tables that contain no records.
+3. Display tables in the expected loading sequence.
+4. Preview records to confirm that data reached the
+   intended Bronze tables.
+
+SCOPE:
+This file checks data loading only.
+
+Data cleaning, duplicate checks, NULL handling, business
+rules, and data transformations will be performed in
+the Silver layer.
+
+TECHNOLOGIES USED:
+- PostgreSQL
+- COUNT()
+- UNION ALL
+- Common Table Expressions (CTEs)
+- SELECT and LIMIT
+
+================================================================
+*/
+
+
+/*
+================================================================
+                  1. ROW COUNT VALIDATION
+================================================================
+
+Purpose:
+Count the records present in all six Bronze tables.
+
+Expected Loading Sequence:
+1. CRM Customer Information
+2. CRM Product Information
+3. CRM Sales Details
+4. ERP Customer Information
+5. ERP Location Information
+6. ERP Category Information
+
+LOADED:
+The table contains one or more records.
+
+EMPTY:
+The table contains zero records.
+
+IMPORTANT:
+A non-zero row count confirms that records exist.
+It does not prove that every source record was imported.
+Compare against known CSV record counts for completeness.
+
+================================================================
+*/
+
+
+WITH table_counts AS (
+
+    SELECT
+        1 AS load_order,
+        'crm_cust_info' AS table_name,
+        COUNT(*) AS total_rows
+    FROM bronze.crm_cust_info
+
+    UNION ALL
+
+    SELECT
+        2,
+        'crm_prd_info',
+        COUNT(*)
+    FROM bronze.crm_prd_info
+
+    UNION ALL
+
+    SELECT
+        3,
+        'crm_sales_details',
+        COUNT(*)
+    FROM bronze.crm_sales_details
+
+    UNION ALL
+
+    SELECT
+        4,
+        'erp_cust',
+        COUNT(*)
+    FROM bronze.erp_cust
+
+    UNION ALL
+
+    SELECT
+        5,
+        'erp_loc',
+        COUNT(*)
+    FROM bronze.erp_loc
+
+    UNION ALL
+
+    SELECT
+        6,
+        'erp_cat',
+        COUNT(*)
+    FROM bronze.erp_cat
+
+)
+
+SELECT
+    load_order,
+    table_name,
+    total_rows,
+
+    CASE
+        WHEN total_rows > 0 THEN 'LOADED'
+        ELSE 'EMPTY'
+    END AS loading_status
+
+FROM table_counts
+
+ORDER BY load_order;
+
+
+/*
+================================================================
+                  2. CRM TABLE DATA PREVIEW
+================================================================
+
+Purpose:
+Inspect a few records from each CRM table.
+
+This helps confirm that the expected source data has
+reached the corresponding Bronze table.
+
+LIMIT 5:
+Displays a maximum of five records.
+
+NOTE:
+Without ORDER BY, PostgreSQL does not guarantee which
+five records will be displayed.
+
+================================================================
+*/
+
+
+/*
+----------------------------------------------------------------
+2.1 CRM CUSTOMER INFORMATION
+----------------------------------------------------------------
+*/
+
+SELECT *
+FROM bronze.crm_cust_info
+LIMIT 5;
+
+
+/*
+----------------------------------------------------------------
+2.2 CRM PRODUCT INFORMATION
+----------------------------------------------------------------
+*/
+
+SELECT *
+FROM bronze.crm_prd_info
+LIMIT 5;
+
+
+/*
+----------------------------------------------------------------
+2.3 CRM SALES DETAILS
+----------------------------------------------------------------
+*/
+
+SELECT *
+FROM bronze.crm_sales_details
+LIMIT 5;
+
+
+/*
+================================================================
+                  3. ERP TABLE DATA PREVIEW
+================================================================
+
+Purpose:
+Inspect a few records from each ERP table.
+
+================================================================
+*/
+
+
+/*
+----------------------------------------------------------------
+3.1 ERP CUSTOMER INFORMATION
+----------------------------------------------------------------
+*/
+
+SELECT *
+FROM bronze.erp_cust
+LIMIT 5;
+
+
+/*
+----------------------------------------------------------------
+3.2 ERP LOCATION INFORMATION
+----------------------------------------------------------------
+*/
+
+SELECT *
+FROM bronze.erp_loc
+LIMIT 5;
+
+
+/*
+----------------------------------------------------------------
+3.3 ERP CATEGORY INFORMATION
+----------------------------------------------------------------
+*/
+
+SELECT *
+FROM bronze.erp_cat
+LIMIT 5;
+
+
+/*
+================================================================
+              END OF BRONZE DATA VALIDATION
+================================================================
+
+Validation completed:
+- Row counts checked.
+- Empty tables identified.
+- CRM records previewed.
+- ERP records previewed.
+
+Further data quality checks and transformations will
+be performed in the Silver layer.
+
+================================================================
+*/
