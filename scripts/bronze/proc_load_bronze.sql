@@ -12,8 +12,8 @@ Purpose:
 5. Calculate individual table loading durations.
 6. Calculate the total execution duration.
 7. Handle errors using TRY/CATCH-style exception handling.
-8. Validate the number of records loaded into each table.
-9. Verify the existence of the stored procedure.
+8. Verify the existence of the stored procedure.
+9. Validate the number of records loaded into each table.
 
 TECHNOLOGIES USED:
 - PostgreSQL
@@ -55,7 +55,7 @@ AS $$
 
 /*
 ================================================================
-                    2. DECLARE VARIABLES
+                    1.1 DECLARE VARIABLES
 ================================================================
 
 Purpose:
@@ -83,7 +83,7 @@ DECLARE
 
 /*
 ================================================================
-                    3. BEGIN PROCEDURE
+                    1.2 BEGIN PROCEDURE
 ================================================================
 */
 
@@ -113,7 +113,7 @@ BEGIN
 
         /*
         ========================================================
-                3.1 CRM CUSTOMER INFORMATION
+                1.2.1 CRM CUSTOMER INFORMATION
         ========================================================
 
         Purpose:
@@ -150,7 +150,7 @@ BEGIN
 
         /*
         ========================================================
-                3.2 CRM PRODUCT INFORMATION
+                1.2.2 CRM PRODUCT INFORMATION
         ========================================================
 
         Purpose:
@@ -180,7 +180,7 @@ BEGIN
 
         /*
         ========================================================
-                  3.3 CRM SALES DETAILS
+                  1.2.3 CRM SALES DETAILS
         ========================================================
 
         Purpose:
@@ -210,7 +210,7 @@ BEGIN
 
         /*
         ========================================================
-                3.4 ERP CUSTOMER INFORMATION
+                  1.2.4 ERP CUSTOMER INFORMATION
         ========================================================
 
         Purpose:
@@ -240,7 +240,7 @@ BEGIN
 
         /*
         ========================================================
-                3.5 ERP LOCATION INFORMATION
+                  1.2.5 ERP LOCATION INFORMATION
         ========================================================
 
         Purpose:
@@ -270,7 +270,7 @@ BEGIN
 
         /*
         ========================================================
-                3.6 ERP CATEGORY INFORMATION
+                  1.2.6 ERP CATEGORY INFORMATION
         ========================================================
 
         Purpose:
@@ -301,7 +301,7 @@ BEGIN
 
         /*
         ========================================================
-                    4. TOTAL EXECUTION TIME
+                    1.3 TOTAL EXECUTION TIME
         ========================================================
 
         Purpose:
@@ -310,6 +310,9 @@ BEGIN
 
         clock_timestamp():
         Returns the actual current timestamp.
+
+        EXTRACT(EPOCH FROM ...):
+        Converts the elapsed time into numeric seconds.
 
         ========================================================
         */
@@ -325,7 +328,7 @@ BEGIN
 
     /*
     ============================================================
-                    5. EXCEPTION BLOCK - ERROR HANDLING
+                    1.4 EXCEPTION BLOCK - ERROR HANDLING
     ============================================================
 
     Purpose:
@@ -385,7 +388,49 @@ $$;
 
 /*
 ================================================================
-                  6. EXECUTE BRONZE PROCEDURE
+                  2. VERIFY STORED PROCEDURE
+================================================================
+
+Purpose:
+Check whether the load_bronze procedure exists in the
+Bronze schema after its creation.
+
+pg_proc:
+PostgreSQL system catalog storing function and procedure
+information.
+
+pg_namespace:
+PostgreSQL system catalog storing schema information.
+
+prokind = 'p':
+Identifies PostgreSQL procedures.
+
+IMPORTANT:
+This query verifies the procedure's existence.
+It does not execute the procedure or verify CSV loading.
+
+================================================================
+*/
+
+
+SELECT
+    n.nspname AS schema_name,
+    p.proname AS procedure_name,
+    p.prokind
+
+FROM pg_proc p
+
+JOIN pg_namespace n
+    ON p.pronamespace = n.oid
+
+WHERE n.nspname = 'bronze'
+  AND p.proname = 'load_bronze'
+  AND p.prokind = 'p';
+
+
+/*
+================================================================
+                  3. EXECUTE BRONZE PROCEDURE
 ================================================================
 
 Purpose:
@@ -395,20 +440,29 @@ operations.
 CALL:
 Executes an existing PostgreSQL stored procedure.
 
+The procedure will:
+1. Truncate existing records.
+2. Import fresh CSV records.
+3. Display individual table row counts.
+4. Display individual loading durations.
+5. Display total execution duration.
+6. Handle and report runtime errors.
+
 ================================================================
 */
+
 
 CALL bronze.load_bronze();
 
 
 /*
 ================================================================
-                  7. DATA VALIDATION
+                  4. DATA VALIDATION
 ================================================================
 
 Purpose:
 Verify the total number of records loaded into each Bronze
-table after procedure execution.
+table after successful procedure execution.
 
 COUNT(*):
 Returns the total number of rows in a table.
@@ -419,6 +473,7 @@ without removing duplicate rows.
 
 ================================================================
 */
+
 
 SELECT
     'crm_cust_info' AS table_name,
@@ -459,43 +514,6 @@ SELECT
     'erp_cat',
     COUNT(*)
 FROM bronze.erp_cat;
-
-
-/*
-================================================================
-                8. VERIFY STORED PROCEDURE
-================================================================
-
-Purpose:
-Check whether the load_bronze procedure exists in the
-Bronze schema.
-
-pg_proc:
-PostgreSQL system catalog storing function and procedure
-information.
-
-pg_namespace:
-PostgreSQL system catalog storing schema information.
-
-prokind = 'p':
-Identifies PostgreSQL procedures.
-
-================================================================
-*/
-
-SELECT
-    n.nspname AS schema_name,
-    p.proname AS procedure_name,
-    p.prokind
-
-FROM pg_proc p
-
-JOIN pg_namespace n
-    ON p.pronamespace = n.oid
-
-WHERE n.nspname = 'bronze'
-  AND p.proname = 'load_bronze'
-  AND p.prokind = 'p';
 
 
 /*
