@@ -166,7 +166,7 @@ BEGIN
             CAST(prd_start_dt AS DATE),
 
             CAST(
-                LEAD(prd_end_dt) OVER (
+                LEAD(prd_start_dt) OVER (
                     PARTITION BY prd_key
                     ORDER BY prd_start_dt
                 ) - 1 AS DATE
